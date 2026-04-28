@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  user
+  admin
+}
+
+enum MealType {
+  breakfast
+  lunch
+  dinner
+  snack
+  other
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  name         String
+  passwordHash String     @map("password_hash")
+  role         Role       @default(user)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  meals        Meal[]
+  logs         DailyLog[]
+  plans        MealPlan[]
+
+  @@map("users")
+}
+
+model Meal {
+  id        String          @id @default(uuid())
+  name      String
+  mealType  MealType        @map("meal_type")
+  calories  Int
+  proteinG  Float           @map("protein_g")
+  carbsG    Float           @map("carbs_g")
+  fatG      Float           @map("fat_g")
+  fiberG    Float           @default(0) @map("fiber_g")
+  ingredients Json           @default("[]")
+  isPublic  Boolean         @default(false) @map("is_public")
+  createdBy String          @map("created_by")
+  createdAt DateTime        @default(now()) @map("created_at")
+  creator   User            @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  logMeals  DailyLogMeal[]
+  planItems MealPlanEntry[]
+
+  @@index([createdBy])
+  @@map("meals")
+}
+
+model DailyLog {
+  id            String         @id @default(uuid())
+  date          DateTime       @db.Date
+  notes         String         @default("")
+  totalCalories Int            @default(0) @map("total_calories")
+  totalProteinG Float          @default(0) @map("total_protein_g")
+  totalCarbsG   Float          @default(0) @map("total_carbs_g")
+  totalFatG     Float          @default(0) @map("total_fat_g")
+  totalFiberG   Float          @default(0) @map("total_fiber_g")
+  weightKg      Float?         @map("weight_kg")
+  userId        String         @map("user_id")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meals         DailyLogMeal[]
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@map("daily_logs")
+}
+
+model DailyLogMeal {
+  id       String   @id @default(uuid())
+  logId    String   @map("log_id")
+  mealId   String   @map("meal_id")
+  log      DailyLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  meal     Meal     @relation(fields: [mealId], references: [id], onDelete: Restrict)
+
+  @@unique([logId, mealId])
+  @@map("daily_log_meals")
+}
+
+model MealPlan {
+  id           String          @id @default(uuid())
+  name         String
+  description  String          @default("")
+  durationDays Int             @map("duration_days")
+  isActive     Boolean         @default(false) @map("is_active")
+  userId       String          @map("user_id")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries      MealPlanEntry[]
+
+  @@index([userId])
+  @@map("meal_plans")
+}
+
+model MealPlanEntry {
+  id       String   @id @default(uuid())
+  planId   String   @map("plan_id")
+  mealId   String   @map("meal_id")
+  dayNumber Int     @map("day_number")
+  mealTime  MealType @map("meal_time")
+  plan      MealPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  meal      Meal     @relation(fields: [mealId], references: [id], onDelete: Restrict)
+
+  @@index([planId])
+  @@map("meal_plan_entries")
+}

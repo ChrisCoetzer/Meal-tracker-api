@@ -1,0 +1,669 @@
+openapi: 3.1.0
+info:
+  title: Meal Tracker API
+  version: 1.0.0
+  description: REST API for meals, daily logs, and meal plans with JWT authentication.
+servers:
+  - url: /
+    description: Current host
+  - url: http://localhost:3000
+    description: Local development
+tags:
+  - name: Auth
+    description: Signup and login endpoints
+  - name: Meals
+    description: Meal library endpoints
+  - name: Daily Logs
+    description: Daily nutrition and weight log endpoints
+  - name: Meal Plans
+    description: Multi-day meal plan endpoints
+  - name: Monitoring
+    description: Operational endpoints, such as health checks
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          example: user@example.com
+        name:
+          type: string
+          example: Regular User
+        role:
+          type: string
+          enum: [user, admin]
+        createdAt:
+          type: string
+          format: date-time
+    MealInput:
+      type: object
+      required: [name, mealType, calories, proteinG, carbsG, fatG]
+      properties:
+        name:
+          type: string
+          example: Grilled Chicken Bowl
+        mealType:
+          type: string
+          enum: [breakfast, lunch, dinner, snack, other]
+          example: lunch
+        calories:
+          type: integer
+          example: 520
+        proteinG:
+          type: number
+          example: 45
+        carbsG:
+          type: number
+          example: 40
+        fatG:
+          type: number
+          example: 12
+        fiberG:
+          type: number
+          example: 5
+        ingredients:
+          type: array
+          items:
+            type: string
+          example: [chicken, rice, black beans, salsa]
+        isPublic:
+          type: boolean
+          example: false
+    Meal:
+      allOf:
+        - $ref: '#/components/schemas/MealInput'
+        - type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            createdBy:
+              type: string
+              format: uuid
+            createdAt:
+              type: string
+              format: date-time
+    LogMealInput:
+      type: object
+      required: [mealId]
+      properties:
+        mealId:
+          type: string
+          format: uuid
+    DailyLogInput:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          format: date
+          example: 2025-03-31
+        weightKg:
+          type: number
+          nullable: true
+          example: 74.2
+        notes:
+          type: string
+          example: Felt strong during training.
+        meals:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogMealInput'
+    DailyLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date-time
+        totalCalories:
+          type: integer
+        totalProteinG:
+          type: number
+        totalCarbsG:
+          type: number
+        totalFatG:
+          type: number
+        totalFiberG:
+          type: number
+        weightKg:
+          type: number
+          nullable: true
+        notes:
+          type: string
+        userId:
+          type: string
+          format: uuid
+        meals:
+          type: array
+          items:
+            type: object
+    PlanEntryInput:
+      type: object
+      required: [mealId, dayNumber, mealTime]
+      properties:
+        mealId:
+          type: string
+          format: uuid
+        dayNumber:
+          type: integer
+          example: 1
+        mealTime:
+          type: string
+          enum: [breakfast, lunch, dinner, snack, other]
+          example: lunch
+    MealPlanInput:
+      type: object
+      required: [name, durationDays]
+      properties:
+        name:
+          type: string
+          example: High Protein Week
+        description:
+          type: string
+          example: A seven-day high-protein meal plan.
+        durationDays:
+          type: integer
+          example: 7
+        isActive:
+          type: boolean
+          example: true
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanEntryInput'
+    MealPlan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        durationDays:
+          type: integer
+        isActive:
+          type: boolean
+        userId:
+          type: string
+          format: uuid
+        entries:
+          type: array
+          items:
+            type: object
+paths:
+  /health:
+    get:
+      summary: Health Check
+      description: Returns the current status of the API.
+      tags:
+        - Monitoring
+      responses:
+        '200':
+          description: API is running successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /api/auth/signup:
+    post:
+      summary: Register a new user
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name, password]
+              properties:
+                email:
+                  type: string
+                  example: newuser@example.com
+                name:
+                  type: string
+                  example: New User
+                password:
+                  type: string
+                  example: Password123!
+                role:
+                  type: string
+                  enum: [user, admin]
+                  example: user
+      responses:
+        '201':
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation failed
+        '409':
+          description: Email is already registered
+  /api/auth/login:
+    post:
+      summary: Login and receive a JWT
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  example: user@example.com
+                password:
+                  type: string
+                  example: Password123!
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation failed
+        '401':
+          description: Invalid email or password
+  /api/meals:
+    get:
+      summary: List public meals and user-owned meals
+      tags:
+        - Meals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Meals returned
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Meal'
+        '401':
+          description: Missing bearer token or invalid/expired token
+    post:
+      summary: Create a meal
+      tags:
+        - Meals
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealInput'
+      responses:
+        '201':
+          description: Meal created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meal'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+  /api/meals/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get a meal by ID
+      description: Requires a JWT. Public meals are readable by any authenticated user; private meals are readable only by the owner or an admin.
+      tags:
+        - Meals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Meal returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meal'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this meal
+        '404':
+          description: Meal not found
+    put:
+      summary: Update a meal
+      tags:
+        - Meals
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealInput'
+      responses:
+        '200':
+          description: Meal updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meal'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot update this meal
+        '404':
+          description: Meal not found
+    delete:
+      summary: Delete a meal
+      tags:
+        - Meals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Meal deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meal'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot delete this meal
+        '404':
+          description: Meal not found
+  /api/logs:
+    get:
+      summary: List daily logs
+      tags:
+        - Daily Logs
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Logs returned
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DailyLog'
+        '401':
+          description: Missing bearer token or invalid/expired token
+    post:
+      summary: Create a daily log
+      tags:
+        - Daily Logs
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyLogInput'
+      responses:
+        '201':
+          description: Log created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyLog'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this meal
+        '409':
+          description: A log already exists for this date
+  /api/logs/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get a daily log by ID
+      description: Requires a JWT. Daily logs are private; only the owner or an admin may read a specific log.
+      tags:
+        - Daily Logs
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Log returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyLog'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this log
+        '404':
+          description: Log not found
+    put:
+      summary: Update a daily log
+      tags:
+        - Daily Logs
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyLogInput'
+      responses:
+        '200':
+          description: Log updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyLog'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this log
+        '404':
+          description: Log not found
+        '409':
+          description: A log already exists for this date
+    delete:
+      summary: Delete a daily log
+      tags:
+        - Daily Logs
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Log deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyLog'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this log
+        '404':
+          description: Log not found
+  /api/plans:
+    get:
+      summary: List meal plans
+      tags:
+        - Meal Plans
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Plans returned
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MealPlan'
+        '401':
+          description: Missing bearer token or invalid/expired token
+    post:
+      summary: Create a meal plan
+      tags:
+        - Meal Plans
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealPlanInput'
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealPlan'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this meal
+  /api/plans/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get a meal plan by ID
+      description: Requires a JWT. Meal plans are private; only the owner or an admin may read a specific plan.
+      tags:
+        - Meal Plans
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Plan returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealPlan'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this plan
+        '404':
+          description: Plan not found
+    put:
+      summary: Update a meal plan
+      tags:
+        - Meal Plans
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealPlanInput'
+      responses:
+        '200':
+          description: Plan updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealPlan'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this plan
+        '404':
+          description: Plan not found
+    delete:
+      summary: Delete a meal plan
+      tags:
+        - Meal Plans
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Plan deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealPlan'
+        '400':
+          description: Validation failed
+        '401':
+          description: Missing bearer token or invalid/expired token
+        '403':
+          description: You cannot access this plan
+        '404':
+          description: Plan not found
+
